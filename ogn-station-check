@@ -322,7 +322,7 @@ if [[ "${AIRCRAFT_CHECK_ENABLED:-true}" == "true" ]]; then
         if [[ "$value" == "N/A" ]]; then
             info "$label" "Data unavailable"
         elif is_zero "$value"; then
-            info "$label" "$value (No recent reception)"
+            info "$label" "$value (No data)"
         else
             ok "$label" "$value"
         fi
