@@ -136,11 +136,47 @@ Automatic detection is best-effort. If your installation uses a different layout
 
 4. Installation and First Run
 
-OGN Station Check is currently distributed as a script-based utility. It does not yet include an automatic installation wizard or installer.
+OGN Station Check includes an installer for supported Linux distributions.
 
-It does not install OGN receiver software, SDR drivers, system services or operating-system packages.
+Requirements
 
-On a Linux computer with Git and Bash installed:
+- Linux with Bash.
+- sudo/root privileges for installation.
+- Internet access to download the project files.
+
+Optional dry run
+
+Preview the installation without installing packages or changing files:
+
+curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/install.sh | sudo bash -s -- --dry-run
+
+Install
+
+Run:
+
+curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/install.sh | sudo bash
+
+The installer detects a supported package manager and checks for required commands. It installs only missing packages from its supported dependency list.
+
+Installation locations:
+
+- Program files: /usr/local/lib/ogn-station-check/
+- Command: /usr/local/bin/ogn-station-check
+- Configuration: /etc/ogn-station-check.conf
+
+An existing configuration file is preserved.
+
+Run the checker
+
+After installation, run:
+
+ogn-station-check
+
+Root privileges are not normally required to run the checks. Some information may be unavailable depending on system permissions.
+
+Manual / development use
+
+To run the scripts without installing them:
 
 git clone https://github.com/ThanosPapant/ogn-station-check.git
 cd ogn-station-check
@@ -149,20 +185,16 @@ chmod +x ogn-station-check
 
 Keep ogn-station-check, ogn-common.sh and ogn-station-check.conf together in the same directory.
 
-If you download the repository as an archive, extract it, enter the extracted directory and run:
-
-chmod +x ogn-station-check
-./ogn-station-check
-
-Root privileges are not normally required for the checks. Some information may be unavailable depending on system permissions.
-
 5. Configuration
 
-The default configuration file is:
+The configuration file depends on how you run the checker:
 
-ogn-station-check.conf
+- Installed version: /etc/ogn-station-check.conf
+- Manual / development version: ogn-station-check.conf in the project directory
 
-It is designed to be generic. Leave values empty when you want the checker to attempt automatic detection.
+The installer creates /etc/ogn-station-check.conf only if it does not already exist. Re-running the installer to upgrade the program preserves the existing configuration.
+
+The configuration is designed to be generic. Leave values empty when you want the checker to attempt automatic detection.
 
 Setting
 
@@ -260,7 +292,7 @@ APRS_CHECK_ENABLED="true"
 USB_CHECK_ENABLED="false"
 AIRCRAFT_CHECK_ENABLED="true"
 
-These are configuration switches, not command-line options. The current version does not provide command-line flags such as --install or --configure.
+These are configuration switches, not command-line options. Installation and uninstallation are handled by the separate install.sh and uninstall.sh scripts.
 
 7. Dependencies
 
@@ -304,7 +336,7 @@ If an optional tool is unavailable, the corresponding check may report INFO or N
 
 Some standard utilities such as awk, grep, sed, df and free are also expected on a typical Linux installation.
 
-The project does not currently install missing dependencies automatically.
+The installer checks for curl, pgrep, lsusb and ping, and installs their corresponding packages only when the commands are missing. Other tools, such as systemctl, journalctl and vcgencmd, are used when available.
 
 8. Understanding the Results
 
@@ -342,7 +374,28 @@ Change radio or receiver settings.
 
 It reads system information, checks running processes and services, queries status pages and reads available system logs.
 
-10. Tests
+10. Updating and Uninstalling
+
+Updating
+
+To install the latest version from the main branch, run the installer command again:
+
+curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/install.sh | sudo bash
+
+The installer replaces the program files and preserves an existing /etc/ogn-station-check.conf.
+
+Uninstalling
+
+Download and run the uninstaller:
+
+curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/uninstall.sh -o /tmp/ogn-station-check-uninstall.sh
+sudo bash /tmp/ogn-station-check-uninstall.sh
+
+The uninstaller removes the installed command and program directory. It deliberately preserves /etc/ogn-station-check.conf. Remove that file manually only if you no longer need your station settings.
+
+The installer and uninstaller do not install, remove, stop or reconfigure the OGN receiver software itself.
+
+11. Tests
 
 To run the repository's basic checks:
 
@@ -352,7 +405,7 @@ The tests verify required files and Bash syntax.
 
 They are not a complete integration test for every Linux distribution, OGN receiver implementation or SDR device.
 
-11. Contributing
+12. Contributing
 
 Contributions and compatibility reports are welcome.
 
@@ -374,6 +427,6 @@ Please remove private information before publishing logs or configuration files.
 
 The long-term goal is to make OGN Station Check a reliable, widely reusable diagnostic tool for the OGN community.
 
-12. License
+13. License
 
 Released under the MIT License. See LICENSE.
