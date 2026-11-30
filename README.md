@@ -340,6 +340,13 @@ The installer checks for curl, pgrep, lsusb and ping, and installs their corresp
 
 8. Understanding the Results
 
+STATUS LEGEND
+
+🟢 OK       = Everything operating normally
+🔵 INFO     = Informational status / No action required
+🟡 CHECK    = Attention required / Check when possible
+🔴 FAIL     = Problem detected / Immediate attention
+
 The report uses four status indicators:
 
 OK — The check succeeded.

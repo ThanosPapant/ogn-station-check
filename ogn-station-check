@@ -11,7 +11,7 @@ detect_settings
 if [[ -t 1 ]]; then
     GREEN='\033[38;2;34;197;94m'
     RED='\033[38;2;239;68;68m'
-    YELLOW='\033[38;2;255;235;112m'
+    YELLOW='\033[48;2;255;235;112m\033[38;2;89;70;0m'
     BLUE='\033[38;2;96;165;250m'
     NC='\033[0m'
 else
@@ -167,7 +167,7 @@ if command -v lsusb >/dev/null 2>&1; then
             fail "SDR USB" "Not found ($SDR_USB_ID)"
         fi
     elif printf '%s\n' "$USB_LIST" | grep -Eqi 'RTL283[28]|RTL-SDR|Airspy|HackRF|LimeSDR|SDRplay'; then
-        ok "SDR USB" "Recognized by USB description"
+        ok "SDR USB" "Recognized / USB"
     else
         info "SDR USB" "Not identified; configure SDR_USB_ID"
     fi
@@ -338,5 +338,13 @@ fi
 
 printf '%*s\n' "$WIDTH" '' | tr ' ' '-'
 echo "Date: $(date '+%d/%m/%Y %H:%M:%S')"
+printf '%*s\n' "$WIDTH" '' | tr ' ' '-'
+
+printf "%bSTATUS LEGEND%b\n" "$BLUE" "$NC"
+printf "%b🟢 OK%b       = Everything operating normally\n" "$GREEN" "$NC"
+printf "%b🔵 INFO%b     = Informational status / No action required\n" "$BLUE" "$NC"
+printf "%b🟡 CHECK%b    = Attention required / Check when possible\n" "$YELLOW" "$NC"
+printf "%b🔴 FAIL%b     = Problem detected / Immediate attention\n" "$RED" "$NC"
+
 printf '%*s\n' "$WIDTH" '' | tr ' ' '='
 echo
