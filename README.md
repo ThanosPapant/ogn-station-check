@@ -140,7 +140,8 @@ OGN Station Check includes an installer for supported Linux distributions.
 
 Requirements
 
-- Linux with Bash.
+- Linux with Bash and systemd.
+- Python 3.9 or newer (used by the maximum-range collector).
 - sudo/root privileges for installation.
 - Internet access to download the project files.
 
@@ -157,6 +158,14 @@ Run:
 curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/install.sh | sudo bash
 
 The installer detects a supported package manager and checks for required commands. It installs only missing packages from its supported dependency list.
+
+The installer also installs the independent maximum-range collector and its systemd service and timer. It automatically enables and starts the timer. The collector reads the local decoder aircraft list every 120 seconds and stores its daily maximum in:
+
+- State: /var/lib/ogn-station-check/maximum-range.json
+- Service: ogn-station-check-range.service
+- Timer: ogn-station-check-range.timer
+
+The daily maximum resets according to the Europe/Athens local date. The collector reads the decoder's local status page only; it does not change or restart the OGN receiver.
 
 Installation locations:
 
@@ -184,6 +193,12 @@ chmod +x ogn-station-check
 ./ogn-station-check
 
 Keep ogn-station-check, ogn-common.sh and ogn-station-check.conf together in the same directory.
+
+Maximum range collection
+
+The collector samples the decoder's current aircraft list every two minutes. It records the greatest range found during those samples, together with the aircraft callsign and observation time. Because this is periodic sampling, a short reception that begins and ends between two samples may not be recorded. The displayed value is therefore the maximum observed by the collector, not a guarantee of the maximum range of every received packet.
+
+The daily record uses the Raspberry Pi's Europe/Athens local date and is reset automatically when a new local day is detected.
 
 5. Configuration
 
@@ -398,7 +413,7 @@ Download and run the uninstaller:
 curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main/uninstall.sh -o /tmp/ogn-station-check-uninstall.sh
 sudo bash /tmp/ogn-station-check-uninstall.sh
 
-The uninstaller removes the installed command and program directory. It deliberately preserves /etc/ogn-station-check.conf. Remove that file manually only if you no longer need your station settings.
+The uninstaller disables and removes the range collector timer and service, then removes the installed command and program directory. It deliberately preserves /etc/ogn-station-check.conf and the recorded range data in /var/lib/ogn-station-check/. Remove those manually only if you no longer need them.
 
 The installer and uninstaller do not install, remove, stop or reconfigure the OGN receiver software itself.
 
@@ -408,7 +423,7 @@ To run the repository's basic checks:
 
 bash tests/check.sh
 
-The tests verify required files and Bash syntax.
+The tests verify required files, Bash syntax, Python syntax and (when available) systemd unit-file syntax.
 
 They are not a complete integration test for every Linux distribution, OGN receiver implementation or SDR device.
 

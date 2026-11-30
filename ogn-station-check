@@ -332,6 +332,41 @@ if [[ "${AIRCRAFT_CHECK_ENABLED:-true}" == "true" ]]; then
     report_reception "Aircraft - Last Hour" "$A2"
     report_reception "Aircraft - Last 12 Hours" "$A12"
     report_reception "Positions - Last Minute" "$P1"
+
+    RANGE_STATE_FILE="${OGN_RANGE_STATE:-/var/lib/ogn-station-check/maximum-range.json}"
+
+    if command -v python3 >/dev/null 2>&1; then
+        RANGE_RESULT=$(python3 -c '
+import json
+import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f)
+
+    today = datetime.now(ZoneInfo("Europe/Athens")).date().isoformat()
+
+    if data.get("date") != today or data.get("max_distance_km") is None:
+        raise ValueError("No range recorded today")
+
+    callsign = str(data["callsign"])
+    if callsign.startswith("OGN"):
+        callsign = callsign[3:]
+
+    print(
+        f"{float(data['"'"'max_distance_km'"'"']):.1f}km "
+        f"{callsign} {data['"'"'time'"'"'][:5]}"
+    )
+except Exception:
+    sys.exit(1)
+' "$RANGE_STATE_FILE" 2>/dev/null) || RANGE_RESULT="No data today"
+
+        info "Maximum Range Today" "$RANGE_RESULT"
+    else
+        info "Maximum Range Today" "Python3 unavailable"
+    fi
 else
     info "Aircraft Reception" "Disabled"
 fi

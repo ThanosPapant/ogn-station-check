@@ -7,6 +7,9 @@ BASE_URL="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
 INSTALL_DIR="/usr/local/lib/ogn-station-check"
 BIN_PATH="/usr/local/bin/ogn-station-check"
 CONFIG_PATH="/etc/ogn-station-check.conf"
+SYSTEMD_DIR="/etc/systemd/system"
+SERVICE_NAME="ogn-station-check-range.service"
+TIMER_NAME="ogn-station-check-range.timer"
 
 DRY_RUN=false
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -33,6 +36,12 @@ fi
 
 echo "Package manager: $PKG_MANAGER"
 
+if ! command -v systemctl >/dev/null 2>&1; then
+    echo "ERROR: systemctl is required for automatic range collection."
+    echo "No installation changes have been made."
+    exit 1
+fi
+
 # Detect missing commands
 MISSING_PACKAGES=()
 
@@ -46,30 +55,35 @@ case "$PKG_MANAGER" in
         command_missing pgrep && MISSING_PACKAGES+=(procps)
         command_missing lsusb && MISSING_PACKAGES+=(usbutils)
         command_missing ping && MISSING_PACKAGES+=(iputils-ping)
+        command_missing python3 && MISSING_PACKAGES+=(python3)
         ;;
     dnf|yum)
         command_missing curl && MISSING_PACKAGES+=(curl)
         command_missing pgrep && MISSING_PACKAGES+=(procps-ng)
         command_missing lsusb && MISSING_PACKAGES+=(usbutils)
         command_missing ping && MISSING_PACKAGES+=(iputils)
+        command_missing python3 && MISSING_PACKAGES+=(python3)
         ;;
     pacman)
         command_missing curl && MISSING_PACKAGES+=(curl)
         command_missing pgrep && MISSING_PACKAGES+=(procps)
         command_missing lsusb && MISSING_PACKAGES+=(usbutils)
         command_missing ping && MISSING_PACKAGES+=(iputils)
+        command_missing python3 && MISSING_PACKAGES+=(python)
         ;;
     zypper)
         command_missing curl && MISSING_PACKAGES+=(curl)
         command_missing pgrep && MISSING_PACKAGES+=(procps)
         command_missing lsusb && MISSING_PACKAGES+=(usbutils)
         command_missing ping && MISSING_PACKAGES+=(iputils)
+        command_missing python3 && MISSING_PACKAGES+=(python3)
         ;;
     apk)
         command_missing curl && MISSING_PACKAGES+=(curl)
         command_missing pgrep && MISSING_PACKAGES+=(procps)
         command_missing lsusb && MISSING_PACKAGES+=(usbutils)
         command_missing ping && MISSING_PACKAGES+=(iputils)
+        command_missing python3 && MISSING_PACKAGES+=(python3)
         ;;
 esac
 
@@ -87,6 +101,8 @@ if $DRY_RUN; then
     echo "Would install program to: $INSTALL_DIR"
     echo "Would create launcher: $BIN_PATH"
     echo "Would preserve existing configuration: $CONFIG_PATH"
+    echo "Would install the independent range collector and systemd units."
+    echo "Would enable and start the range timer automatically."
     exit 0
 fi
 
@@ -140,11 +156,19 @@ download_file() {
 download_file "ogn-station-check"
 download_file "ogn-common.sh"
 download_file "ogn-station-check.conf"
+download_file "ogn-range-collector.py"
+download_file "ogn-station-check-range.service"
+download_file "ogn-station-check-range.timer"
 
 echo "Installing program..."
 install -d "$INSTALL_DIR"
 install -m 755 "${TMP_DIR}/ogn-station-check" "$INSTALL_DIR/ogn-station-check"
 install -m 644 "${TMP_DIR}/ogn-common.sh" "$INSTALL_DIR/ogn-common.sh"
+install -m 755 "${TMP_DIR}/ogn-range-collector.py" "$INSTALL_DIR/ogn-range-collector.py"
+
+echo "Installing range collector systemd units..."
+install -m 644 "${TMP_DIR}/ogn-station-check-range.service" "${SYSTEMD_DIR}/${SERVICE_NAME}"
+install -m 644 "${TMP_DIR}/ogn-station-check-range.timer" "${SYSTEMD_DIR}/${TIMER_NAME}"
 
 if [[ ! -e "$CONFIG_PATH" ]]; then
     install -m 644 "${TMP_DIR}/ogn-station-check.conf" "$CONFIG_PATH"
@@ -165,3 +189,10 @@ echo
 echo "OGN Station Check installed successfully."
 echo "Run: ogn-station-check"
 echo "Configuration: $CONFIG_PATH"
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload
+    systemctl enable --now "$TIMER_NAME"
+    echo "Range collector timer enabled and started."
+    echo "Collection interval: every 120 seconds."
+fi
