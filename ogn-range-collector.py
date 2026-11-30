@@ -88,6 +88,7 @@ def save_state(path, state):
             file.flush()
             os.fsync(file.fileno())
 
+        os.chmod(temporary, 0o644)
         os.replace(temporary, path)
     finally:
         try:
