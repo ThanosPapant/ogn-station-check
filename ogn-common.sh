@@ -2,11 +2,12 @@
 # OGN Station Check - Shared Functions
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 CONFIG_FILE="${CONFIG_FILE:-$SCRIPT_DIR/ogn-station-check.conf}"
 
 load_config() {
+    # Configuration files must be trusted shell configuration files.
     if [[ -r "$CONFIG_FILE" ]]; then
-        # Configuration files must be trusted shell configuration files.
         source "$CONFIG_FILE"
     fi
 }
