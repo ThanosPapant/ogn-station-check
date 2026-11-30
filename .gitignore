@@ -1,0 +1,10 @@
+*.initial
+*.pre-portability
+*.before-*
+*.backup
+*.bak
+*.tmp
+*~
+test-bin/
+profiles/edessagr.conf
+profiles/test-disabled.conf

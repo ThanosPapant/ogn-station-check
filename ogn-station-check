@@ -1,0 +1,342 @@
+#!/bin/bash
+
+# Load shared functions and station configuration
+source "$(dirname "$0")/ogn-common.sh"
+load_config
+detect_settings
+
+
+# GENERIC OGN STATION HEALTH CHECK
+
+if [[ -t 1 ]]; then
+    GREEN='\033[38;2;34;197;94m'
+    RED='\033[38;2;239;68;68m'
+    YELLOW='\033[38;2;255;235;112m'
+    BLUE='\033[38;2;96;165;250m'
+    NC='\033[0m'
+else
+    GREEN='' RED='' YELLOW='' BLUE='' NC=''
+fi
+
+WIDTH=60
+
+row() {
+    printf "%-27s | %-19s | " "$1" "$2"
+    printf "%b%-8s%b\n" "$3" "$4" "$NC"
+}
+
+ok()   { row "$1" "$2" "$GREEN" "OK"; }
+fail() { row "$1" "$2" "$RED" "FAIL"; }
+warn() { row "$1" "$2" "$YELLOW" "CHECK"; }
+info() { row "$1" "$2" "$BLUE" "INFO"; }
+
+section() {
+    printf "\n%b%s%b\n" "$BLUE" "$1" "$NC"
+}
+
+field() {
+    local page="$1" label="$2" line
+    line=$(printf '%s\n' "$page" |
+        grep -iF "$label" | head -n1 |
+        sed -E 's/<[^>]*>/ /g; s/&nbsp;/ /g; s/[[:space:]]+/ /g')
+    line="${line#*"$label"}"
+    printf '%s\n' "$line" | xargs
+}
+
+cpu_usage() {
+    [[ -r /proc/stat ]] || { printf 'N/A'; return 1; }
+    local u n s i w irq sirq st total1 idle1 total2 idle2
+    read -r _ u n s i w irq sirq st _ < /proc/stat || { printf 'N/A'; return 1; }
+    idle1=$((i+w))
+    total1=$((u+n+s+i+w+irq+sirq+st))
+    sleep 1
+    read -r _ u n s i w irq sirq st _ < /proc/stat || { printf 'N/A'; return 1; }
+    idle2=$((i+w))
+    total2=$((u+n+s+i+w+irq+sirq+st))
+    awk -v t1="$total1" -v t2="$total2" -v i1="$idle1" -v i2="$idle2" \
+        'BEGIN {d=t2-t1; if(d>0) printf "%.1f%%",100*(1-(i2-i1)/d); else print "N/A"}'
+}
+
+is_zero() {
+    [[ "$1" =~ ^0/[[:space:]]*0$ ]]
+}
+
+CURL_AVAILABLE=0
+PAGE_RF=""
+PAGE_DEC=""
+
+if command -v curl >/dev/null 2>&1; then
+    CURL_AVAILABLE=1
+    [[ -n "$RF_STATUS_URL" ]] && PAGE_RF=$(curl -fsS --max-time 10 "$RF_STATUS_URL" 2>/dev/null || true)
+    [[ -n "$DECODER_STATUS_URL" ]] && PAGE_DEC=$(curl -fsS --max-time 10 "$DECODER_STATUS_URL" 2>/dev/null || true)
+fi
+
+printf '\n'
+printf '%*s\n' "$WIDTH" '' | tr ' ' '='
+printf "%b%*s%b\n" "$BLUE" 40 "OGN STATION CHECK — ${STATION_NAME}" "$NC"
+printf '%*s\n' "$WIDTH" '' | tr ' ' '='
+printf "%-27s | %-19s | %-8s\n" "CHECK" "RESULT" "STATUS"
+printf '%*s\n' "$WIDTH" '' | tr ' ' '-'
+
+section "SYSTEM"
+
+TEMP=""
+if command -v vcgencmd >/dev/null 2>&1; then
+    TEMP=$(vcgencmd measure_temp 2>/dev/null | cut -d= -f2 | sed "s/'C/ C/")
+fi
+
+if [[ -z "$TEMP" ]]; then
+    for thermal_file in /sys/class/thermal/thermal_zone*/temp; do
+        if [[ -r "$thermal_file" ]]; then
+            raw_temp=$(cat "$thermal_file" 2>/dev/null)
+            if [[ "$raw_temp" =~ ^[0-9]+$ ]]; then
+                TEMP="$(awk -v t="$raw_temp" 'BEGIN {printf "%.1f C", t/1000}')"
+                break
+            fi
+        fi
+    done
+fi
+
+RAM=""
+if command -v free >/dev/null 2>&1; then
+    RAM=$(free -m | awk '/Mem:/ {print $7 " MB"}')
+elif [[ -r /proc/meminfo ]]; then
+    RAM=$(awk '/MemAvailable:/ {printf "%.0f MB", $2/1024}' /proc/meminfo)
+fi
+
+DISK=""
+if command -v df >/dev/null 2>&1; then
+    DISK=$(df -h / 2>/dev/null | awk 'NR==2 {print $5 " used"}')
+fi
+
+CPU=$(cpu_usage 2>/dev/null || printf 'N/A')
+
+UPTIME=""
+
+if [[ -r /proc/uptime ]]; then
+    UPTIME=$(awk '{s=int($1); printf "%02dD %02dH %02dMIN", int(s/86400), int((s%86400)/3600), int((s%3600)/60)}' /proc/uptime)
+elif command -v uptime >/dev/null 2>&1; then
+    UPTIME=$(uptime -p 2>/dev/null)
+fi
+
+if [[ -n "$TEMP" ]]; then
+    ok "Temperature" "$TEMP"
+else
+    info "Temperature" "Not available"
+fi
+if [[ "$CPU" != "N/A" ]]; then ok "CPU Usage" "$CPU"; else info "CPU Usage" "Not available"; fi
+if [[ -n "$RAM" ]]; then ok "Available RAM" "$RAM"; else info "Available RAM" "Not available"; fi
+if [[ -n "$DISK" ]]; then ok "Disk Space" "$DISK"; else info "Disk Space" "Not available"; fi
+info "Station Uptime" "${UPTIME:-Not available}"
+
+THROTTLE=""
+if command -v vcgencmd >/dev/null 2>&1; then
+    THROTTLE=$(vcgencmd get_throttled 2>/dev/null | cut -d= -f2)
+fi
+
+if [[ "$THROTTLE" =~ ^0x[0-9a-fA-F]+$ ]]; then
+    FLAGS=$((THROTTLE))
+    if (( FLAGS & 15 )); then
+        warn "Power / Throttling" "Current warning"
+    elif (( FLAGS & 983040 )); then
+        info "Power / Throttling" "Past warning"
+    else
+        ok "Power / Throttling" "Normal"
+    fi
+else
+    info "Power / Throttling" "Not supported"
+fi
+
+section "OGN RECEIVER"
+
+if ! command -v pgrep >/dev/null 2>&1; then
+    info "RF Receiver" "pgrep not installed"
+    info "OGN Decoder" "pgrep not installed"
+else
+    ogn_process_running "$OGN_RF_PROCESS" && ok "RF Receiver" "Running" || fail "RF Receiver" "Stopped"
+    ogn_process_running "$OGN_DECODER_PROCESS" && ok "OGN Decoder" "Running" || fail "OGN Decoder" "Stopped"
+fi
+
+if command -v lsusb >/dev/null 2>&1; then
+    USB_LIST=$(lsusb 2>/dev/null || true)
+
+    if [[ -n "${SDR_USB_ID:-}" ]]; then
+        if grep -qiF "$SDR_USB_ID" <<< "$USB_LIST"; then
+            ok "SDR USB" "Connected ($SDR_USB_ID)"
+        else
+            fail "SDR USB" "Not found ($SDR_USB_ID)"
+        fi
+    elif printf '%s\n' "$USB_LIST" | grep -Eqi 'RTL283[28]|RTL-SDR|Airspy|HackRF|LimeSDR|SDRplay'; then
+        ok "SDR USB" "Recognized by USB description"
+    else
+        info "SDR USB" "Not identified; configure SDR_USB_ID"
+    fi
+else
+    info "SDR USB" "lsusb not installed"
+fi
+
+if (( ! CURL_AVAILABLE )); then
+    info "RF Status" "curl not installed"
+    info "Decoder Status" "curl not installed"
+else
+    if [[ -z "$RF_STATUS_URL" ]]; then
+        info "RF Status" "URL not configured"
+    elif [[ -n "$PAGE_RF" ]]; then
+        ok "RF Status" "Available"
+    else
+        warn "RF Status" "No response"
+    fi
+
+    if [[ -z "$DECODER_STATUS_URL" ]]; then
+        info "Decoder Status" "URL not configured"
+    elif [[ -n "$PAGE_DEC" ]]; then
+        ok "Decoder Status" "Available"
+    else
+        warn "Decoder Status" "No response"
+    fi
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+    if [[ -n "$OGN_SERVICE" ]] && systemctl is-active --quiet "$OGN_SERVICE"; then
+        ok "OGN Service" "$OGN_SERVICE"
+    elif ogn_process_running "$OGN_RF_PROCESS" && ogn_process_running "$OGN_DECODER_PROCESS"; then
+        info "OGN Service" "Processes running"
+    elif [[ -n "$OGN_SERVICE" ]]; then
+        warn "OGN Service" "Not active"
+    else
+        info "OGN Service" "Not detected"
+    fi
+
+    if [[ -n "$FLIGHTLOG_SERVICE" ]]; then
+        systemctl is-active --quiet "$FLIGHTLOG_SERVICE" && ok "FlightLog" "Active" || warn "FlightLog" "Inactive"
+    else
+        info "FlightLog" "Not configured"
+    fi
+else
+    if ogn_process_running "$OGN_RF_PROCESS" && ogn_process_running "$OGN_DECODER_PROCESS"; then
+        info "OGN Service" "Processes running; systemctl unavailable"
+    else
+        info "OGN Service" "systemctl unavailable"
+    fi
+    info "FlightLog" "systemctl unavailable"
+fi
+
+RF_NOISE=$(field "$PAGE_RF" "Measured noise")
+RF_JITTER=$(field "$PAGE_RF" "Timestamp jitter")
+
+info "RF Noise" "${RF_NOISE:-N/A}"
+info "RF Jitter" "${RF_JITTER:-N/A}"
+
+if [[ "${USB_CHECK_ENABLED:-true}" == "true" ]]; then
+    if command -v journalctl >/dev/null 2>&1; then
+        USB_LOG=$(journalctl -k --since "24 hours ago" --no-pager 2>/dev/null | grep -Ei 'usb|rtl2838|dvb-usb' || true)
+
+        USB_RESETS=$(printf '%s\n' "$USB_LOG" | grep -Eic 'reset (high-speed|full-speed) USB device' || true)
+        USB_DISCONNECTS=$(printf '%s\n' "$USB_LOG" | grep -Eic 'USB disconnect' || true)
+        USB_ERRORS=$(printf '%s\n' "$USB_LOG" |
+            grep -Eic 'device not accepting address|error -(22|71|110|121)|usb_submit_urb returned|unable to enumerate|Cannot enable' || true)
+
+        if (( USB_RESETS == 0 )); then ok "USB Resets (24h)" "0"; else warn "USB Resets (24h)" "$USB_RESETS"; fi
+        if (( USB_DISCONNECTS == 0 )); then ok "USB Disconnects (24h)" "0"; else warn "USB Disconnects (24h)" "$USB_DISCONNECTS"; fi
+        if (( USB_ERRORS == 0 )); then ok "USB Errors (24h)" "0"; else warn "USB Errors (24h)" "$USB_ERRORS"; fi
+    else
+        info "USB History" "journalctl not installed"
+    fi
+else
+    info "USB History" "Disabled"
+fi
+section "OGN NETWORK"
+
+if [[ "${APRS_CHECK_ENABLED:-true}" == "true" ]]; then
+    if (( ! CURL_AVAILABLE )); then
+        info "APRS Connection" "Cannot check; curl unavailable"
+        info "APRS Server" "N/A"
+        info "APRS Connected" "N/A"
+    elif [[ -z "$DECODER_STATUS_URL" || -z "$PAGE_DEC" ]]; then
+        info "APRS Connection" "Status data unavailable"
+        info "APRS Server" "N/A"
+        info "APRS Connected" "N/A"
+    else
+        APRS_SERVER=$(field "$PAGE_DEC" "connected to")
+        APRS_TIME=$(field "$PAGE_DEC" "connected for")
+        if [[ -n "$APRS_SERVER" ]]; then
+            ok "APRS Connection" "Connected"
+            info "APRS Server" "$APRS_SERVER"
+            info "APRS Connected" "${APRS_TIME:-N/A}"
+        else
+            warn "APRS Connection" "Not connected"
+            info "APRS Server" "N/A"
+            info "APRS Connected" "N/A"
+        fi
+    fi
+else
+    info "APRS Check" "Disabled"
+fi
+
+if command -v ping >/dev/null 2>&1; then
+    ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1 &&
+        ok "Internet" "Connected" || warn "Internet" "No ping response"
+else
+    info "Internet" "ping not installed"
+fi
+
+if [[ -n "${FLIGHTBOOK_URL:-}" ]]; then
+    if (( CURL_AVAILABLE )); then
+        HTTP=$(curl -L -s -o /dev/null --max-time 15 -w '%{http_code}' "$FLIGHTBOOK_URL" 2>/dev/null)
+        if [[ "$HTTP" =~ ^[23][0-9][0-9]$ ]]; then
+            ok "FlightBook Website" "Reachable (HTTP $HTTP)"
+        else
+            warn "FlightBook Website" "Unavailable"
+        fi
+    else
+        info "FlightBook Website" "curl not installed"
+    fi
+else
+    info "FlightBook Website" "Not configured"
+fi
+
+section "AIRCRAFT RECEPTION"
+
+if [[ "${AIRCRAFT_CHECK_ENABLED:-true}" == "true" ]]; then
+    if [[ -z "$PAGE_DEC" ]]; then
+        A1="N/A"
+        A2="N/A"
+        A12="N/A"
+        P1="N/A"
+    else
+        A1=$(field "$PAGE_DEC" "Aircrafts received over last minute")
+        A2=$(field "$PAGE_DEC" "Aircrafts received over last hour")
+        A12=$(field "$PAGE_DEC" "Aircrafts received over last 12 hours")
+        P1=$(field "$PAGE_DEC" "Positions received over last minute")
+    fi
+
+    [[ -n "$A1" ]] || A1="N/A"
+    [[ -n "$A2" ]] || A2="N/A"
+    [[ -n "$A12" ]] || A12="N/A"
+    [[ -n "$P1" ]] || P1="N/A"
+
+    report_reception() {
+        local label="$1"
+        local value="$2"
+
+        if [[ "$value" == "N/A" ]]; then
+            info "$label" "Data unavailable"
+        elif is_zero "$value"; then
+            info "$label" "$value (No recent reception)"
+        else
+            ok "$label" "$value"
+        fi
+    }
+
+    report_reception "Aircraft - Last Minute" "$A1"
+    report_reception "Aircraft - Last Hour" "$A2"
+    report_reception "Aircraft - Last 12 Hours" "$A12"
+    report_reception "Positions - Last Minute" "$P1"
+else
+    info "Aircraft Reception" "Disabled"
+fi
+
+printf '%*s\n' "$WIDTH" '' | tr ' ' '-'
+echo "Date: $(date '+%d/%m/%Y %H:%M:%S')"
+printf '%*s\n' "$WIDTH" '' | tr ' ' '='
+echo
