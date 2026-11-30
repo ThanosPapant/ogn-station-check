@@ -60,6 +60,14 @@ Aircraft received during the last 12 hours.
 
 Positions received during the last minute.
 
+Daily maximum aircraft reception range.
+
+Aircraft callsign and time of maximum reception.
+
+Automatic range collection every two minutes.
+
+Daily reset at midnight (Europe/Athens).
+
 USB Hardware Diagnostics
 
 Recent USB device resets.
