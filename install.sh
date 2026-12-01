@@ -99,6 +99,7 @@ if $DRY_RUN; then
     [[ ${#MISSING_PACKAGES[@]} -gt 0 ]] && echo "Would install: ${MISSING_PACKAGES[*]}"
     echo "Would download OGN Station Check from GitHub."
     echo "Would install program to: $INSTALL_DIR"
+    echo "Would download and install station profiles from profiles/manifest.txt."
     echo "Would create launcher: $BIN_PATH"
     echo "Would preserve existing configuration: $CONFIG_PATH"
     echo "Would install the independent range collector and systemd units."
