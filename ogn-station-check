@@ -162,7 +162,7 @@ if command -v lsusb >/dev/null 2>&1; then
 
     if [[ -n "${SDR_USB_ID:-}" ]]; then
         if grep -qiF "$SDR_USB_ID" <<< "$USB_LIST"; then
-            ok "SDR USB" "Connected ($SDR_USB_ID)"
+            ok "SDR USB" "Connected"
         else
             fail "SDR USB" "Not found ($SDR_USB_ID)"
         fi
@@ -284,7 +284,7 @@ if [[ -n "${FLIGHTBOOK_URL:-}" ]]; then
     if (( CURL_AVAILABLE )); then
         HTTP=$(curl -L -s -o /dev/null --max-time 15 -w '%{http_code}' "$FLIGHTBOOK_URL" 2>/dev/null)
         if [[ "$HTTP" =~ ^[23][0-9][0-9]$ ]]; then
-            ok "FlightBook Website" "Reachable (HTTP $HTTP)"
+            ok "FlightBook Website" "Available"
         else
             warn "FlightBook Website" "Unavailable"
         fi
