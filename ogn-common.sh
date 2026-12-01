@@ -3,12 +3,37 @@
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-CONFIG_FILE="${CONFIG_FILE:-$SCRIPT_DIR/ogn-station-check.conf}"
+CONFIG_FILE_OVERRIDE="${CONFIG_FILE:-}"
+CONFIG_FILE="${CONFIG_FILE_OVERRIDE:-${OGN_STATION_CONFIG:-$SCRIPT_DIR/ogn-station-check.conf}}"
 
 load_config() {
     # Configuration files must be trusted shell configuration files.
     if [[ -r "$CONFIG_FILE" ]]; then
         source "$CONFIG_FILE"
+    fi
+
+    # An explicitly supplied CONFIG_FILE takes precedence.
+    [[ -n "$CONFIG_FILE_OVERRIDE" ]] && return 0
+
+    # Automatically load a profile matching the OGN station callsign.
+    local detected_dir callsign profile_name profile_file
+
+    detected_dir="${OGN_DIR:-$(detect_ogn_dir 2>/dev/null || true)}"
+    [[ -n "$detected_dir" ]] || return 0
+
+    callsign=$(detect_station_name "$detected_dir/Template.conf" 2>/dev/null || true)
+    [[ -n "$callsign" ]] || return 0
+
+    profile_name=$(printf '%s' "$callsign" |
+        tr '[:upper:]' '[:lower:]' |
+        sed 's/[^a-z0-9_-]//g')
+
+    [[ -n "$profile_name" ]] || return 0
+
+    profile_file="$SCRIPT_DIR/profiles/${profile_name}.conf"
+
+    if [[ -r "$profile_file" ]]; then
+        source "$profile_file"
     fi
 }
 

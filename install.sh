@@ -150,6 +150,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 download_file() {
     local file="$1"
     echo "Downloading $file..."
+    mkdir -p "$(dirname "${TMP_DIR}/${file}")"
     curl -fsSL "${BASE_URL}/${file}" -o "${TMP_DIR}/${file}"
 }
 
@@ -160,11 +161,26 @@ download_file "ogn-range-collector.py"
 download_file "ogn-station-check-range.service"
 download_file "ogn-station-check-range.timer"
 
+# Download all profiles listed in the repository manifest.
+download_file "profiles/manifest.txt"
+while IFS= read -r profile || [[ -n "$profile" ]]; do
+    [[ -z "$profile" || "$profile" == \#* ]] && continue
+    if [[ ! "$profile" =~ ^[a-z0-9_-]+\.conf$ ]]; then
+        echo "ERROR: Invalid profile name in manifest: $profile"
+        exit 1
+    fi
+    download_file "profiles/$profile"
+done < "${TMP_DIR}/profiles/manifest.txt"
+
 echo "Installing program..."
-install -d "$INSTALL_DIR"
+install -d "$INSTALL_DIR" "$INSTALL_DIR/profiles"
 install -m 755 "${TMP_DIR}/ogn-station-check" "$INSTALL_DIR/ogn-station-check"
 install -m 644 "${TMP_DIR}/ogn-common.sh" "$INSTALL_DIR/ogn-common.sh"
 install -m 755 "${TMP_DIR}/ogn-range-collector.py" "$INSTALL_DIR/ogn-range-collector.py"
+install -m 644 "${TMP_DIR}/profiles/manifest.txt" "$INSTALL_DIR/profiles/manifest.txt"
+if compgen -G "${TMP_DIR}/profiles/*.conf" > /dev/null; then
+    install -m 644 "${TMP_DIR}"/profiles/*.conf "$INSTALL_DIR/profiles/"
+fi
 
 echo "Installing range collector systemd units..."
 install -m 644 "${TMP_DIR}/ogn-station-check-range.service" "${SYSTEMD_DIR}/${SERVICE_NAME}"
@@ -179,7 +195,8 @@ fi
 
 cat > "$BIN_PATH" <<'LAUNCHER'
 #!/bin/bash
-export CONFIG_FILE="/etc/ogn-station-check.conf"
+export OGN_STATION_CONFIG="/etc/ogn-station-check.conf"
+unset CONFIG_FILE
 exec /usr/local/lib/ogn-station-check/ogn-station-check "$@"
 LAUNCHER
 

@@ -6,7 +6,6 @@
 *.tmp
 *~
 test-bin/
-profiles/edessagr.conf
 profiles/test-disabled.conf
 
 __pycache__/
