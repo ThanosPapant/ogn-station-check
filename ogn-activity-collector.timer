@@ -1,0 +1,11 @@
+[Unit]
+Description=Run OGN Activity Collector every 15 seconds
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=15s
+AccuracySec=1s
+Unit=ogn-activity-collector.service
+
+[Install]
+WantedBy=timers.target

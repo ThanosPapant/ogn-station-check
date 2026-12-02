@@ -371,6 +371,16 @@ else
     info "Aircraft Reception" "Disabled"
 fi
 
+if [[ "${AIRCRAFT_CHECK_ENABLED:-true}" == "true" ]]; then
+    ACTIVITY_REPORT="$(dirname "$0")/ogn-activity-report.py"
+
+    if command -v python3 >/dev/null 2>&1 && [[ -f "$ACTIVITY_REPORT" ]]; then
+        python3 "$ACTIVITY_REPORT" "${STATION_NAME:-OGN Station}"
+    else
+        info "OGN Station Activity" "Report script unavailable"
+    fi
+fi
+
 printf '%*s\n' "$WIDTH" '' | tr ' ' '-'
 echo "Date: $(date '+%d/%m/%Y %H:%M:%S')"
 printf '%*s\n' "$WIDTH" '' | tr ' ' '-'

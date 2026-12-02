@@ -1,0 +1,23 @@
+[Unit]
+Description=OGN Activity Statistics Collector
+After=network.target
+
+[Service]
+Type=oneshot
+Environment=TZ=Europe/Athens
+ExecStart=/usr/bin/python3 /usr/local/lib/ogn-station-check/ogn-activity-collector.py
+
+StateDirectory=ogn-station-check
+StateDirectoryMode=0755
+UMask=0022
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/ogn-station-check

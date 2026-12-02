@@ -40,6 +40,12 @@ Project repository: https://github.com/ThanosPapant/ogn-station-check
 - Automatic range collection every two minutes.
 - Daily reset at midnight (Europe/Athens).
 
+**Aircraft Activity Dashboard**
+
+The integrated dashboard provides seven additional statistics: Unique A/C Today, Last A/C Seen, Last Message Received, Max Range Today, Active A/C, Positions/h and Peak Activity/h. Activity data is collected automatically every 15 seconds by an independent background service. The dashboard appears automatically when running `ogn-station-check`.
+
+Active A/C counts aircraft heard within the previous five minutes. Positions/h counts distinct position records received during the previous rolling 60 minutes. Peak Activity/h shows the highest number of positions recorded in a completed clock hour; the current incomplete hour is excluded.
+
 **USB Hardware Diagnostics**
 - Recent USB device resets.
 - USB disconnections.
@@ -108,10 +114,13 @@ curl -fsSL https://raw.githubusercontent.com/ThanosPapant/ogn-station-check/main
 
 The installer detects a supported package manager and checks for required commands. It installs only missing packages from its supported dependency list.
 
-The installer also installs the independent maximum-range collector and its systemd service and timer. It automatically enables and starts the timer. The collector reads the local decoder aircraft list every 120 seconds and stores its daily maximum in:
-- State: /var/lib/ogn-station-check/maximum-range.json
-- Service: ogn-station-check-range.service
-- Timer: ogn-station-check-range.timer
+The installer also installs two independent background collectors and their systemd services and timers. It automatically enables and starts both timers.
+
+The maximum-range collector reads the local decoder aircraft list every 120 seconds and stores its daily maximum in `/var/lib/ogn-station-check/maximum-range.json`. Its service is `ogn-station-check-range.service` and its timer is `ogn-station-check-range.timer`.
+
+The activity collector reads the local decoder aircraft list every 15 seconds and stores its statistics in `/var/lib/ogn-station-check/activity.json`. Its service is `ogn-activity-collector.service` and its timer is `ogn-activity-collector.timer`.
+
+Both collectors operate independently in the background. They read the local decoder status page and do not change, restart or interfere with the OGN receiver.
 
 The daily maximum resets according to the Europe/Athens local date. The collector reads the decoder's local status page only; it does not change or restart the OGN receiver.
 
@@ -148,6 +157,12 @@ Keep ogn-station-check, ogn-common.sh and ogn-station-check.conf together in the
 The collector samples the decoder's current aircraft list every two minutes. It records the greatest range found during those samples, together with the aircraft callsign and observation time. Because this is periodic sampling, a short reception that begins and ends between two samples may not be recorded. The displayed value is therefore the maximum observed by the collector, not a guarantee of the maximum range of every received packet.
 
 The daily record uses the Raspberry Pi's Europe/Athens local date and is reset automatically when a new local day is detected.
+
+**Activity statistics**
+
+The activity collector identifies position records by aircraft callsign and timestamp to avoid counting duplicates. The rolling Positions/h figure covers the previous 60 minutes. Peak Activity/h is calculated from completed clock hours only; the current partial hour is excluded. Active A/C uses a five-minute reception window.
+
+The activity dashboard waits 15 seconds before displaying its report, allowing the background collector to gather recent data. On a first installation, historical daily statistics build up over time.
 
 ## 5. Configuration
 The configuration file depends on how you run the checker:
@@ -281,7 +296,7 @@ To run the repository's basic checks:
 bash tests/check.sh
 ```
 
-The tests verify required files, Bash syntax, Python syntax and (when available) systemd unit-file syntax.
+The tests verify required files, Bash syntax, configuration syntax, Python syntax, activity dashboard integration and (when available) systemd unit-file syntax.
 They are not a complete integration test for every Linux distribution, OGN receiver implementation or SDR device.
 
 ## 12. Contributing

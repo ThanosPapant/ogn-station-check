@@ -10,6 +10,8 @@ CONFIG_PATH="/etc/ogn-station-check.conf"
 SYSTEMD_DIR="/etc/systemd/system"
 SERVICE_NAME="ogn-station-check-range.service"
 TIMER_NAME="ogn-station-check-range.timer"
+ACTIVITY_SERVICE="ogn-activity-collector.service"
+ACTIVITY_TIMER="ogn-activity-collector.timer"
 
 DRY_RUN=false
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -104,6 +106,7 @@ if $DRY_RUN; then
     echo "Would preserve existing configuration: $CONFIG_PATH"
     echo "Would install the independent range collector and systemd units."
     echo "Would enable and start the range timer automatically."
+    echo "Would install and enable the activity collector (every 15 seconds)."
     exit 0
 fi
 
@@ -161,6 +164,10 @@ download_file "ogn-station-check.conf"
 download_file "ogn-range-collector.py"
 download_file "ogn-station-check-range.service"
 download_file "ogn-station-check-range.timer"
+download_file "ogn-activity-collector.py"
+download_file "ogn-activity-report.py"
+download_file "ogn-activity-collector.service"
+download_file "ogn-activity-collector.timer"
 
 # Download all profiles listed in the repository manifest.
 download_file "profiles/manifest.txt"
@@ -178,14 +185,18 @@ install -d "$INSTALL_DIR" "$INSTALL_DIR/profiles"
 install -m 755 "${TMP_DIR}/ogn-station-check" "$INSTALL_DIR/ogn-station-check"
 install -m 644 "${TMP_DIR}/ogn-common.sh" "$INSTALL_DIR/ogn-common.sh"
 install -m 755 "${TMP_DIR}/ogn-range-collector.py" "$INSTALL_DIR/ogn-range-collector.py"
+install -m 755 "${TMP_DIR}/ogn-activity-collector.py" "$INSTALL_DIR/ogn-activity-collector.py"
+install -m 755 "${TMP_DIR}/ogn-activity-report.py" "$INSTALL_DIR/ogn-activity-report.py"
 install -m 644 "${TMP_DIR}/profiles/manifest.txt" "$INSTALL_DIR/profiles/manifest.txt"
 if compgen -G "${TMP_DIR}/profiles/*.conf" > /dev/null; then
     install -m 644 "${TMP_DIR}"/profiles/*.conf "$INSTALL_DIR/profiles/"
 fi
 
-echo "Installing range collector systemd units..."
+echo "Installing collector systemd units..."
 install -m 644 "${TMP_DIR}/ogn-station-check-range.service" "${SYSTEMD_DIR}/${SERVICE_NAME}"
 install -m 644 "${TMP_DIR}/ogn-station-check-range.timer" "${SYSTEMD_DIR}/${TIMER_NAME}"
+install -m 644 "${TMP_DIR}/ogn-activity-collector.service" "${SYSTEMD_DIR}/${ACTIVITY_SERVICE}"
+install -m 644 "${TMP_DIR}/ogn-activity-collector.timer" "${SYSTEMD_DIR}/${ACTIVITY_TIMER}"
 
 if [[ ! -e "$CONFIG_PATH" ]]; then
     install -m 644 "${TMP_DIR}/ogn-station-check.conf" "$CONFIG_PATH"
@@ -213,4 +224,7 @@ if command -v systemctl >/dev/null 2>&1; then
     systemctl enable --now "$TIMER_NAME"
     echo "Range collector timer enabled and started."
     echo "Collection interval: every 120 seconds."
+    systemctl enable --now "$ACTIVITY_TIMER"
+    echo "Activity collector timer enabled and started."
+    echo "Activity collection interval: every 15 seconds."
 fi
